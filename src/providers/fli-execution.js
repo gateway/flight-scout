@@ -72,7 +72,11 @@ function translateExecutionError(error, python) {
 
 function runAdapterProcess({ python, payload, adapterArgs = null, timeoutMs, maxBuffer }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(python, adapterArgs ?? [ADAPTER_PATH], { stdio: ["pipe", "pipe", "pipe"] });
+    const env = { ...process.env };
+    for (const key of Object.keys(env)) {
+      if (/^PYTHON(PATH|HOME)$/i.test(key)) delete env[key];
+    }
+    const child = spawn(python, adapterArgs ?? [ADAPTER_PATH], { env, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     const timer = setTimeout(() => {

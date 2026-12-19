@@ -97,13 +97,18 @@ test("cache pruning preserves provider files whose search id has no parseable da
   }
 });
 
-test("cache pruning never follows or selects a cache-shaped symbolic link", async () => {
+test("cache pruning never follows or selects a cache-shaped symbolic link", async (t) => {
   const root = await cacheFixture();
   const target = path.join(root, "outside-cache.json");
   const link = path.join(root, "cache", "one-way-lhr-syd-2026-09-23.fli.json");
   try {
     await writeFile(target, "{}\n");
-    await symlink(target, link);
+    try {
+      await symlink(target, link);
+    } catch (error) {
+      if (process.platform === "win32" && error.code === "EPERM") return t.skip("File symlink privilege unavailable");
+      throw error;
+    }
 
     const report = await pruneProviderCache({
       root,
@@ -128,7 +133,7 @@ test("cache pruning rejects a cache directory that resolves outside the project 
   const externalFile = path.join(external, "one-way-lhr-syd-2026-09-23.fli.json");
   try {
     await writeCacheFile(externalFile, { ageDays: 45 });
-    await symlink(external, path.join(root, "cache"));
+    await symlink(external, path.join(root, "cache"), process.platform === "win32" ? "junction" : "dir");
 
     await assert.rejects(
       () => pruneProviderCache({

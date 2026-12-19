@@ -18,6 +18,7 @@ export async function buildRefreshPlan({ plan, trip, mode = null, root = process
     maxCalls: config.modes[selectedMode].maxCalls
   });
   const calls = attachProviderCachePlans(cappedSelection.calls, {
+    directRequired: plan.preferences?.directRequired === true || plan.preferences?.maxStops === 0,
     root,
     staleAfterHours: plan.refreshPolicy?.staleAfterHours ?? config.staleAfterHours,
     refresh

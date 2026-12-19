@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { fliGoogleFlightsProvider } from "../src/providers/fli-google-flights.js";
+import { aggregateCachedFlights } from "../src/cli-support.js";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildRoutePlans } from "../src/planner.js";
@@ -20,6 +22,36 @@ function composedTrip() {
     routeModes: { includeOptionalStopCombinations: true, includeGatewaySplit: false }
   };
 }
+
+test("hard direct preferences isolate provider requests and filter mixed cache rows", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "flight-direct-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, "cache"));
+  const trip = { ...composedTrip(), optionalStops: [] };
+  const manifest = (preferences) => buildRefreshPlan({
+    root, trip, mode: "standard",
+    plan: { id: "direct-fixture", preferences, routeIdeas: [{ id: "final", type: "direct-to-final", batches: [] }] }
+  });
+  const mixed = JSON.stringify({ ok: true, results: [
+    { price: 25, stops: 1 }, { price: 35, stops: 0, legs: [{}, {}] },
+    { price: 40, stops: null, legs: [] }, { price: 50, legs: [] },
+    { price: 60, stops: 0, legs: [{}], layovers: [{ airport: "DUB", durationMinutes: 45 }] },
+    { price: 80, stops: 0, legs: [] }, { price: 90, legs: [{}] }, { price: 100, stops: 0, legs: [{}] }
+  ] });
+  const inspect = async (preferences) => {
+    const { calls } = await manifest(preferences);
+    assert.equal(calls.length, 1);
+    await writeFile(calls[0].cacheFile, mixed);
+    const flights = await aggregateCachedFlights(trip, [], { root, searches: calls });
+    return [calls[0].provider.directOnly, flights.map((flight) => flight.price)];
+  };
+  const required = await inspect({ directRequired: true });
+  const zero = await inspect({ maxStops: 0 });
+  const flexible = await manifest({});
+  assert.deepEqual([required, zero, flexible.cacheHitCount, await inspect({})], [
+    [true, [80, 90, 100]], [true, [80, 90, 100]], 0, [false, [25, 35, 40, 50, 60, 80, 90, 100]]
+  ]);
+});
 
 test("refresh manifests expose only provider-compatible atomic searches", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "flight-refresh-plan-"));
@@ -53,26 +85,29 @@ test("refresh manifests expose only provider-compatible atomic searches", async 
   }
 });
 
-test("composed route ideas execute as atomic searches through the live adapter", async () => {
+test("composed route ideas execute as atomic searches through the live adapter", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "flight-refresh-plan-"));
   const shim = path.join(root, "fli-shim.mjs");
-  await writeFile(shim, `#!/usr/bin/env node
+  await writeFile(shim, `
 let input = "";
 process.stdin.on("data", (chunk) => input += chunk);
 process.stdin.on("end", () => {
   const payload = JSON.parse(input);
+  if (payload.directOnly !== true) throw new Error("Expected nonstop adapter request");
   process.stdout.write(JSON.stringify({ ok: true, currency: payload.currency, results: [] }));
 });
 `);
-  await chmod(shim, 0o755);
-
-  const previousPython = process.env.FLI_PYTHON;
-  process.env.FLI_PYTHON = shim;
+  const provider = fliGoogleFlightsProvider;
+  const search = provider.search.bind(provider);
+  t.mock.method(provider, "search", (request, context) => search(request, {
+    ...context, pythonPath: process.execPath, adapterArgs: [shim]
+  }));
   try {
     const trip = { ...composedTrip(), rules: { requestDelayMs: 0 } };
     const composed = buildRoutePlans(trip).find((route) => route.kind === "multi-city");
     const plan = {
       id: "provider-live-fixture",
+      preferences: { directRequired: true },
       routeIdeas: [{
         id: "london-dublin-reykjavik",
         label: "London via Dublin to Reykjavik",
@@ -90,8 +125,6 @@ process.stdin.on("end", () => {
     assert.equal(summary.completedProviderSearches, 2);
     assert.equal(summary.failedRuns, 0);
   } finally {
-    if (previousPython === undefined) delete process.env.FLI_PYTHON;
-    else process.env.FLI_PYTHON = previousPython;
     await rm(root, { recursive: true, force: true });
   }
 });
