@@ -3,14 +3,15 @@ import { providerCacheFiles } from "./providers/provider-cache.js";
 import { PROVIDERS } from "./providers/provider-types.js";
 
 // Projects selected provider calls onto their current cache state without owning route selection.
-export function attachProviderCachePlans(calls, { root, staleAfterHours, refresh = false }) {
+export function attachProviderCachePlans(calls, { root, staleAfterHours, refresh = false, directRequired = false }) {
   return calls.map((call, index) => {
-    const cacheFiles = providerCacheFiles(root, call.id);
+    const directOnly = directRequired || call.input?.stops === "NON_STOP" || call.input?.max_stops === 0;
+    const cacheFiles = providerCacheFiles(root, call.id, directOnly);
     const cacheStates = Object.fromEntries(Object.entries(cacheFiles).map(([providerId, cacheFile]) => [
       providerId,
       cacheState(cacheFile, staleAfterHours)
     ]));
-    const provider = providerPlanForCall(call, cacheFiles, cacheStates, { refresh });
+    const provider = providerPlanForCall(cacheFiles, cacheStates, { refresh, directOnly });
     return {
       order: index + 1,
       id: call.id,
@@ -29,8 +30,7 @@ export function attachProviderCachePlans(calls, { root, staleAfterHours, refresh
   });
 }
 
-function providerPlanForCall(call, cacheFiles, cacheStates, { refresh = false } = {}) {
-  const directOnly = call.input?.stops === "NON_STOP" || call.input?.max_stops === 0 || /direct|nonstop/i.test(call.title ?? "");
+function providerPlanForCall(cacheFiles, cacheStates, { refresh, directOnly }) {
   const cache = cacheStates[PROVIDERS.FLI];
   return {
     primary: PROVIDERS.FLI,

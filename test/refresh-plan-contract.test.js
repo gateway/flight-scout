@@ -71,7 +71,10 @@ function contractTrip() {
 }
 
 function normalizeManifest(manifest, root) {
-  const text = JSON.stringify({ ...manifest, generatedAt: undefined }).replaceAll(root, "<root>");
+  const text = JSON.stringify({ ...manifest, generatedAt: undefined }, (_, value) => {
+    if (typeof value !== "string" || !value.startsWith(root + path.sep)) return value;
+    return `<root>${value.slice(root.length).replaceAll(path.sep, "/")}`;
+  });
   return JSON.parse(text);
 }
 

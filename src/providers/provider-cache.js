@@ -11,14 +11,15 @@ export function providerCacheFile(root, searchId, providerId) {
   return path.join(root, "cache", `${searchId}${suffix}`);
 }
 
-export function providerCacheFiles(root, searchId) {
+export function providerCacheFiles(root, searchId, directOnly = false) {
+  const cacheId = directOnly ? `${searchId}.nonstop` : searchId;
   return {
-    [PROVIDERS.FLI]: providerCacheFile(root, searchId, PROVIDERS.FLI)
+    [PROVIDERS.FLI]: providerCacheFile(root, cacheId, PROVIDERS.FLI)
   };
 }
 
-export function providerCacheCandidates(root, searchId) {
-  const files = providerCacheFiles(root, searchId);
+export function providerCacheCandidates(root, searchId, directOnly = false) {
+  const files = providerCacheFiles(root, searchId, directOnly);
   return [
     { providerId: PROVIDERS.FLI, cacheFile: files[PROVIDERS.FLI] }
   ];

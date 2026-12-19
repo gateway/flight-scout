@@ -10,6 +10,7 @@ from __future__ import annotations
 import sys
 import traceback
 from datetime import datetime
+from math import isfinite
 from typing import Any
 
 import json
@@ -129,9 +130,18 @@ def normalize_flight(flight: Any) -> dict[str, Any]:
         "departureTime": first.get("departureTime"),
         "arrivalTime": last.get("arrivalTime"),
         "legs": legs,
-        "layovers": [],
+        "layovers": [normalize_layover(item) for item in getattr(flight, "layovers", None) or []],
         "bookingToken": getattr(flight, "booking_token", None),
     }
+
+
+def normalize_layover(item: Any) -> dict[str, Any]:
+    result = {}
+    for key in ("id", "airport", "name", "duration", "durationMinutes", "minutes"):
+        value = item.get(key) if isinstance(item, dict) else getattr(item, key, None)
+        if isinstance(value, str) or type(value) is int or (isinstance(value, float) and isfinite(value)):
+            result.setdefault("durationMinutes" if key == "minutes" else key, value)
+    return result
 
 
 def normalize_leg(leg: Any) -> dict[str, Any]:

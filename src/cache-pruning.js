@@ -31,7 +31,7 @@ export async function pruneProviderCache({
   for (const entry of await readCacheEntries(cacheRoot)) {
     const candidate = path.resolve(cacheRoot, entry.name);
     if (path.dirname(candidate) !== cacheRoot) continue;
-    const relativePath = path.join("cache", entry.name);
+    const relativePath = path.posix.join("cache", entry.name);
     if (entry.isSymbolicLink()) {
       skipped.push({ relativePath, reason: "symbolic-link" });
       continue;

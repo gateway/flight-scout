@@ -200,12 +200,17 @@ test("release audit rejects removal of relative path containment", async () => {
   }
 });
 
-test("release audit rejects publishable symlinks without reading their ignored targets", async () => {
+test("release audit rejects publishable symlinks without reading their ignored targets", async (t) => {
   const root = await createReleaseFixture();
   try {
     await writeFixture(root, ".gitignore", `${await readFixture(root, ".gitignore")}\nprivate-notes/\n`);
     await writeFixture(root, "private-notes/trip.txt", `/${"Users"}/private/travel details\n`);
-    await symlink("../private-notes/trip.txt", path.join(root, "src/private-link.txt"));
+    try {
+      await symlink("../private-notes/trip.txt", path.join(root, "src/private-link.txt"));
+    } catch (error) {
+      if (process.platform === "win32" && error.code === "EPERM") return t.skip("File symlink privilege unavailable");
+      throw error;
+    }
 
     await assertAuditFailure(root, /src\/private-link\.txt.*publishable symbolic link/i, {
       absentPattern: /contains a local user path/i

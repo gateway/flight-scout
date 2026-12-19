@@ -143,7 +143,9 @@ test("scheduled refresh reclaims a dead owner lock and cleans up on failure", as
   }
 });
 
-test("scheduled refresh removes its owned lock when the process is terminated", async () => {
+test("scheduled refresh removes its owned lock on POSIX SIGTERM", {
+  skip: process.platform === "win32" && "Windows terminates without delivering POSIX SIGTERM"
+}, async () => {
   const root = await mkdtemp(path.join(tmpdir(), "flight-scheduled-signal-"));
   const lockPath = path.join(root, "work", "refresh.lock");
   const moduleUrl = pathToFileURL(path.join(process.cwd(), "src", "scheduled-refresh.js")).href;

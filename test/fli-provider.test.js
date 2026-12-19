@@ -190,6 +190,36 @@ test("fli provider reports missing Python as a setup issue", async () => {
   );
 });
 
+test("fli provider isolates Python overrides from the adapter only", async () => {
+  const original = process.env;
+  const overrides = {
+    PYTHONPATH: "foreign-path",
+    PYTHONHOME: "foreign-home",
+    PythonPath: "mixed-path",
+    pythonHome: "mixed-home",
+    FLI_TEST_MARKER: "keep"
+  };
+  try {
+    process.env = { ...original, ...overrides };
+    const { raw } = await fliGoogleFlightsProvider.search(search, {
+      pythonPath: process.execPath,
+      adapterArgs: ["-e", `
+        process.stdin.resume();
+        console.log(JSON.stringify({
+          ok: true,
+          inherited: Object.keys(process.env).filter(key => ["PYTHONPATH", "PYTHONHOME"].includes(key.toUpperCase())),
+          marker: process.env.FLI_TEST_MARKER
+        }));
+      `]
+    });
+    assert.deepEqual(raw.inherited, []);
+    assert.equal(raw.marker, "keep");
+    for (const [key, value] of Object.entries(overrides)) assert.equal(process.env[key], value);
+  } finally {
+    process.env = original;
+  }
+});
+
 test("fli provider requests USD locale by default", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "fli-payload-"));
   const shim = path.join(dir, "python-shim.mjs");

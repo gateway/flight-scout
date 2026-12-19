@@ -100,7 +100,7 @@ test("plan API router rejects a saved-plan path that resolves outside the plans 
   ]));
   await mkdir(path.join(root, "plans"), { recursive: true });
   await writeFile(path.join(outside, "plan.json"), "{}\n");
-  await symlink(outside, path.join(root, "plans", "escape"));
+  await symlink(outside, path.join(root, "plans", "escape"), process.platform === "win32" ? "junction" : "dir");
   const calls = [];
   const actions = { extendPlanWindow: async (input) => calls.push(input) };
   const route = createPlanApiRouter({ root, actions, jobs: unusedJobs() });

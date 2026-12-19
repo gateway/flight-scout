@@ -194,7 +194,9 @@ export async function aggregateCachedFlights(trip, routePlans, {
   for (const item of selectedSearches) {
     if (seen.has(item.id)) continue;
     seen.add(item.id);
-    for (const candidate of providerCacheCandidates(root, item.id)) {
+    const directOnly = item.provider?.directOnly === true;
+    const candidates = providerCacheCandidates(root, item.id, directOnly);
+    for (const candidate of candidates) {
       if (!existsSync(candidate.cacheFile)) continue;
       let result;
       try {
@@ -208,19 +210,26 @@ export async function aggregateCachedFlights(trip, routePlans, {
         continue;
       }
       const actualProviderId = providerIdFromRawResult(result);
-      const canonicalFileExists = providerCacheCandidates(root, item.id)
+      const canonicalFileExists = candidates
         .some((other) => other.providerId === actualProviderId && other.cacheFile !== candidate.cacheFile && existsSync(other.cacheFile));
       if (actualProviderId !== candidate.providerId && canonicalFileExists) continue;
-      flights.push(...flattenProviderResults({
+      const rows = flattenProviderResults({
         ...item,
         batch: null,
         finalTripAirports: trip.destination.airports,
         tripStartAirports: tripStartAirports(trip),
         cacheFile: candidate.cacheFile
-      }, result, "cached"));
+      }, result, "cached");
+      flights.push(...(directOnly ? rows.filter(isConfirmedNonstop) : rows));
     }
   }
   return flights;
+}
+
+function isConfirmedNonstop(row) {
+  if (row.stops !== 0 || row.legs.length > 1 || row.layovers.length) return false;
+  // Flattening also defaults an unknown stop count to zero when there are no legs.
+  return row.raw.stops === 0 || row.legs.length === 1;
 }
 
 export async function refreshPlanListDashboard(outputPath) {
